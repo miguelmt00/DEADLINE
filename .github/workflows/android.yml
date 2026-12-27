@@ -32,9 +32,19 @@ jobs:
 
     steps:
       - name: Baixar repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           lfs: true
+
+      - name: Liberar espaço do runner para o build Android
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          # O SDK Android do runner é preservado; o GameCI usa a toolchain da imagem Unity.
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
 
       - name: Validar estrutura do projeto Unity
         shell: bash
