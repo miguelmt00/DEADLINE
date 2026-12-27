@@ -5,7 +5,7 @@ public class Game : MonoBehaviour {
   class Gun { public string name, icon; public int price, dmg, mag, ammo, reserve, pellets=1; public float spread, reload; public float rate; public bool owned; }
   Gun[] guns = {
     new Gun{name="Revólver .38",icon="revolver",dmg=40,rate=.45f,mag=6,ammo=6,reserve=30,reload=1.25f,owned=true},
-    new Gun{name="Cano duplo",icon="escopeta",dmg=22,rate=.35f,mag=2,ammo=2,reserve=16,reload=2,pellets=8,spread=5},
+    new Gun{name="Cano duplo",icon="escopeta",dmg=22,rate=.35f,mag=2,ammo=2,reserve=10,reload=2,pellets=8,spread=5},
     new Gun{name="Mini Uzi",icon="miniuzi",price=1500,dmg=14,rate=.07f,mag=32,ammo=32,reserve=96,reload=1.5f,spread=2}};
   GameObject shotgunItem; string msg; float msgUntil;
   void Say(string text,float secs=5) { msg=text; msgUntil=Time.time+secs; }
@@ -172,7 +172,7 @@ public class Game : MonoBehaviour {
       var item=ammoPickups[i]; if(!item.go) { ammoPickups.RemoveAt(i); continue; }
       item.go.transform.Rotate(0,45*Time.deltaTime,0);
       if(Vector3.Distance(player.transform.position,item.go.transform.position)<1.8f) {
-        var w=guns[gun]; int n=Mathf.Min(item.amount,w.mag*3-w.reserve);
+        var w=guns[gun]; int n=Mathf.Min(item.amount,w.mag*5-w.reserve);
         if(n>0) { w.reserve+=n; Say("Munição coletada: +"+n); Play(reloadClip,.5f); }
         Destroy(item.go); ammoPickups.RemoveAt(i);
       }
@@ -353,9 +353,9 @@ public class Game : MonoBehaviour {
     Button(Pause,"II",dark);
     Button(Stick,"",new Color(1,1,1,.1f),64);
     Button(new Rect(76+move.x*36,274-move.y*36,56,56),"ANDAR",new Color(1,1,1,.3f),28);
-    Button(Run,"CORRER",running?on:dark,34);
-    Button(Fire,"ATIRAR\n+ MIRAR",new Color(.75f,.15f,.1f,.85f),56);
-    Button(Reload,reloadEnd>0?"...":"RECARGA",dark,34);
+    Button(Run,"➤  CORRER",running?on:dark,34);
+    Button(Fire,"◉\nATIRAR",new Color(.75f,.15f,.1f,.85f),56);
+    Button(Reload,reloadEnd>0?"…":"↻  RECARGA",dark,34);
     Button(new Rect(W-116,148,92,44),$"▣ {guns[gun].ammo} / {guns[gun].reserve}",dark);
     GUI.Label(new Rect(W/2-20,Screen.height/S/2-20,40,40),"+");
     if(Time.time<msgUntil) Button(new Rect(W/2-220,68,440,40),msg,dark);
