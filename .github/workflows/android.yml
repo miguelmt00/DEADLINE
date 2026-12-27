@@ -102,6 +102,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DEADLINE-Android-APK
-          path: build/Android/DEADLINE.apk
+          path: build/Android/Android.apk
           if-no-files-found: error
           retention-days: 14
