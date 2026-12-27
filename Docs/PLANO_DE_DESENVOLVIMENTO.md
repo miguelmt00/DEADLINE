@@ -201,3 +201,14 @@ Uma build verde confirma compilação e empacotamento, não comprova que o jogo 
 - Direção musical: sem trilha constante, trilha ambiente discreta ou música dinâmica por onda.
 
 **Regra de ouro:** priorizar jogo funcional e responsivo; adicionar complexidade visual e mecânica somente quando a build e o desempenho sustentarem.
+
+## 13. Revisão de qualidade — mapa, personagens e combate
+
+A apresentação procedural ainda é um protótipo, não o polimento final.
+
+- **Mapa:** dar leitura às ruas, calçadas, praça, fachadas, árvores e pontos de referência sem apagar a identidade de Santa Helena do Vale.
+- **Protagonista:** substituir a cápsula por um sobrevivente humano visível em terceira pessoa.
+- **Inimigos:** o comum recebe variações de roupa e aparência; corredor, bruto e chefe precisam ter silhuetas, proporções e posturas distintas. Modelos finais exigirão malhas rigadas, texturas e animações dedicadas.
+- **Combate:** ataques corpo a corpo devem ter antecipação e janela para escapar; dano não deve ocorrer por proximidade contínua. Usar breve invulnerabilidade contra dano simultâneo em cascata.
+- **Tiros:** respeitar o retículo, remover assistência de mira agressiva e aplicar multiplicadores por região atingida.
+- **Validação:** a build confirma compilação; alcance, dano, legibilidade, controles e desempenho ainda precisam de teste no Android.
