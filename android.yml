@@ -1,27 +1,32 @@
-name: APK DEADLINE
+name: DEADLINE - Android APK
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches: [main]
 jobs:
   apk:
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           lfs: true
-      - name: Liberar espaço
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc
       - uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
+          unityVersion: 2022.3.45f1
           targetPlatform: Android
-          buildMethod: Construir.Apk
-          versioning: None
+          buildMethod: BuildScript.Android
+          customParameters: -customBuildPath build/Android/DEADLINE.apk
+      - name: Mostrar onde o APK foi salvo
+        run: find . -name "*.apk" -print
       - uses: actions/upload-artifact@v4
         with:
           name: deadline-apk
-          path: build
+          path: "**/*.apk"
+          if-no-files-found: error
