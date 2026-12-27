@@ -118,8 +118,8 @@ public sealed class GraficosDeadline : MonoBehaviour
 
         QualitySettings.shadowDistance = mobileModesto ? 28f : 42f;
         QualitySettings.shadowResolution = mobileModesto
-            ? ShadowResolution.Medium
-            : ShadowResolution.High;
+            ? UnityEngine.ShadowResolution.Medium
+            : UnityEngine.ShadowResolution.High;
 
         cameraJogo.tag = "MainCamera";
         cameraJogo.allowHDR = false;
