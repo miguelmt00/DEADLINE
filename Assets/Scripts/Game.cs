@@ -325,8 +325,17 @@ public class Game : MonoBehaviour {
     }
   }
 
+  void FillRect(Rect r,Color color) {
+    var previous=GUI.color;
+    GUI.color=color;
+    GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill);
+    GUI.color=previous;
+  }
   void Button(Rect r,string text,Color c,float round=12) {
-    GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,c,0,round);
+    var previous=GUI.color;
+    GUI.color=c;
+    GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill);
+    GUI.color=previous;
     GUI.Label(r,text);
   }
   void OnGUI() {
@@ -336,13 +345,13 @@ public class Game : MonoBehaviour {
     Color dark=new Color(0,0,0,.55f), on=new Color(.8f,.5f,.1f,.8f);
     Button(new Rect(16,14,190,58),"",dark);
     GUI.Label(new Rect(25,16,170,20),$"♥ {Mathf.Max(0,hp):0}/100   ONDA {wave}");
-    GUI.DrawTexture(new Rect(26,42,158,12),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.2f,.05f,.05f));
-    GUI.DrawTexture(new Rect(26,42,158*Mathf.Clamp01(hp/100f),12),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.75f,.12f,.1f));
+    FillRect(new Rect(26,42,158,12),new Color(.2f,.05f,.05f));
+    FillRect(new Rect(26,42,158*Mathf.Clamp01(hp/100f),12),new Color(.75f,.12f,.1f));
     Button(new Rect(W-188,72,172,54),"",dark);
     GUI.Label(new Rect(W-184,74,164,20),missionText);
     GUI.Label(new Rect(W-184,96,164,22),$"☠ {missionKills} / {10+wave*3}");
-    GUI.DrawTexture(new Rect(W-178,120,152,7),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.15f,.15f,.15f));
-    GUI.DrawTexture(new Rect(W-178,120,152*Mathf.Clamp01(missionKills/(float)(10+wave*3)),7),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.85f,.55f,.12f));
+    FillRect(new Rect(W-178,120,152,7),new Color(.15f,.15f,.15f));
+    FillRect(new Rect(W-178,120,152*Mathf.Clamp01(missionKills/(float)(10+wave*3)),7),new Color(.85f,.55f,.12f));
     for(int i=0;i<3;i++) {
       var g=guns[i]; var r=Shop(i);
       Button(r,"",i==gun?on:dark);
