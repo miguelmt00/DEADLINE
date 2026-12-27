@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using UnityEngine;
+using System.Collections.Generic;
 
 // Visual procedural humanoid used by the runtime zombie spawner.
 public class ZombieVisual : MonoBehaviour {
+  static Dictionary<Color,Material> sharedMaterials=new Dictionary<Color,Material>();
   public Collider[] Hitboxes { get; private set; } = new Collider[0];
   Transform body, leftArm, rightArm, leftLeg, rightLeg;
   bool runner, brute, boss;
@@ -14,7 +16,8 @@ public class ZombieVisual : MonoBehaviour {
     part.transform.localPosition=local;
     part.transform.localScale=scale;
     var renderer=part.GetComponent<Renderer>();
-    var material=new Material(source); material.color=color; renderer.sharedMaterial=material;
+    if(!sharedMaterials.TryGetValue(color,out var material)) { material=new Material(source); material.color=color; sharedMaterials[color]=material; }
+    renderer.sharedMaterial=material;
     var collider=part.GetComponent<Collider>();
     if(collider) collider.isTrigger=true;
     return part;
