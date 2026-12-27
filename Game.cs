@@ -9,6 +9,7 @@ public class Game : MonoBehaviour {
     new Gun{name="Minigun",icon="minigun",mag=200,ammo=200,price=5000,dmg=28,rate=.04f}};
   class Zombie { public CharacterController cc; public int hp; public float speed, nextHit; }
   List<Zombie> zombies = new List<Zombie>();
+  Dictionary<Color,Material> mats = new Dictionary<Color,Material>();
   CharacterController player; Camera cam; Material baseMat; LineRenderer tracer;
   int gun, points, wave, toSpawn, moveId=-1, lookId=-1;
   float hp=100, yaw, nextShot, nextSpawn, pause=3;
@@ -21,7 +22,8 @@ public class Game : MonoBehaviour {
   GameObject Box(PrimitiveType t, Vector3 p, Vector3 s, Color c, float rx=0) {
     var g = GameObject.CreatePrimitive(t);
     g.transform.position=p; g.transform.localScale=s; g.transform.rotation=Quaternion.Euler(rx,0,0);
-    var m = new Material(baseMat); m.color=c; g.GetComponent<Renderer>().material=m;
+    if(!mats.TryGetValue(c,out var m)) mats[c]=m=new Material(baseMat){color=c};
+    g.GetComponent<Renderer>().sharedMaterial=m;
     return g;
   }
   void Cube(float x,float y,float z,float w,float h,float d,Color c,float rx=0) =>
@@ -30,7 +32,7 @@ public class Game : MonoBehaviour {
   void Start() {
     Application.targetFrameRate=60; Time.timeScale=1;
     baseMat = Resources.Load<Material>("Base");
-    RenderSettings.fog=true; RenderSettings.fogMode=FogMode.Exponential; RenderSettings.fogDensity=.035f;
+    RenderSettings.fog=true; RenderSettings.fogMode=FogMode.Exponential; RenderSettings.fogDensity=.022f;
     RenderSettings.fogColor=new Color(.09f,.11f,.15f);
     RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;
     RenderSettings.ambientLight=new Color(.25f,.28f,.38f);
@@ -45,29 +47,73 @@ public class Game : MonoBehaviour {
     tracer.material=new Material(baseMat){color=Color.yellow}; tracer.widthMultiplier=.05f; tracer.enabled=false;
   }
 
+  // enfeite sem colisão
+  void Deco(PrimitiveType t,float x,float y,float z,float w,float h,float d,Color c,float rx=0) =>
+    Destroy(Box(t,new Vector3(x,y,z),new Vector3(w,h,d),c,rx).GetComponent<Collider>());
+
+  // casarão colonial: parede branca, telhado de duas águas, porta e janelas coloridas
+  void House(float x,float y,float z,float w,float h,float d,Color trim,int front) {
+    Color wall=new Color(.82f,.8f,.73f), tile=new Color(.5f,.22f,.12f);
+    Cube(x,y+h/2,z, w,h,d, wall);
+    foreach(int s in new[]{-1,1}) Deco(PrimitiveType.Cube,x,y+h+d*.14f,z+s*d*.25f, w+.6f,.25f,d*.65f, tile, s*30);
+    float f=z+front*(d/2+.05f);
+    Deco(PrimitiveType.Cube,x,y+1.2f,f, 1.2f,2.4f,.1f, trim);
+    foreach(int s in new[]{-1,1}) Deco(PrimitiveType.Cube,x+s*w*.3f,y+2,f, 1.1f,1.5f,.1f, trim);
+    Deco(PrimitiveType.Cube,x,y+.3f,f, w,.6f,.08f, trim);
+  }
+
   void Map() {
-    Color stone=new Color(.3f,.3f,.32f), white=new Color(.85f,.82f,.75f), blue=new Color(.15f,.25f,.55f),
-      red=new Color(.6f,.12f,.1f), roof=new Color(.45f,.2f,.12f);
-    Cube(0,-.5f,0, 90,1,90, new Color(.16f,.16f,.17f));
-    Cube(0,.02f,0, 22,.05f,22, stone);                       // praça
-    // igreja: nave, duas torres, porta e cruz
-    Cube(0,4,19, 10,8,8, white);
-    foreach(int s in new[]{-1,1}) { Cube(s*6.5f,6,17, 3,12,3, white); Cube(s*6.5f,12.5f,17, 3.4f,1,3.4f, roof); }
-    Cube(0,1.6f,14.9f, 2.2f,3.2f,.2f, blue);
-    Cube(0,9.5f,15, .3f,2.5f,.3f, roof); Cube(0,9.9f,15, 1.4f,.3f,.3f, roof);
-    // ladeira até a rua de cima (leste)
+    Color dirt=new Color(.2f,.16f,.13f), white=new Color(.85f,.83f,.76f), yellow=new Color(.85f,.62f,.12f),
+      blue=new Color(.12f,.24f,.48f), green=new Color(.1f,.3f,.18f), red=new Color(.5f,.1f,.08f),
+      tile=new Color(.5f,.22f,.12f), leaf=new Color(.07f,.18f,.1f), stone=new Color(.3f,.29f,.28f);
+    Color[] cobble={new Color(.34f,.32f,.3f),new Color(.26f,.25f,.25f),new Color(.4f,.36f,.31f)}, trims={blue,green,red,yellow};
+    Cube(0,-.5f,0, 90,1,90, dirt);
+    // calçamento pé de moleque: praça e ladeira
+    for(float x=-11;x<=11;x+=1.3f) for(float z=-11;z<=14;z+=1.3f)
+      Deco(PrimitiveType.Cube,x+Random.Range(-.1f,.1f),.01f,z, 1.15f,.08f,1.15f, cobble[Random.Range(0,3)]);
+    // matriz: fachada branca e amarela, duas torres com cúpula
+    Cube(0,4,20, 9,8,9, white); House(0,0,28,8,6,7,blue,1);
+    foreach(int s in new[]{-1,1}) {
+      Cube(s*6,5.5f,17, 3.2f,11,3.2f, white);
+      foreach(int e in new[]{-1,1}) Deco(PrimitiveType.Cube,s*6+e*1.6f,5.5f,15.35f, .35f,11,.2f, yellow);
+      Deco(PrimitiveType.Cube,s*6,11,17, 3.6f,.4f,3.6f, yellow);
+      Deco(PrimitiveType.Sphere,s*6,11.6f,17, 2.8f,3,2.8f, yellow);
+      Deco(PrimitiveType.Cube,s*6,13.6f,17, .12f,1.4f,.12f, yellow);
+      Deco(PrimitiveType.Cube,s*2,5.5f,15.4f, 1.2f,1.8f,.15f, blue);
+    }
+    Deco(PrimitiveType.Cube,0,8.1f,15.5f, 9,.4f,.3f, yellow);
+    Deco(PrimitiveType.Sphere,0,8.2f,15.8f, 5,4,.6f, white);
+    Deco(PrimitiveType.Cube,0,1.9f,15.4f, 2.4f,3.8f,.2f, red);
+    Deco(PrimitiveType.Cube,0,11,16, .2f,1.8f,.2f, yellow); Deco(PrimitiveType.Cube,0,11.3f,16, 1,.2f,.2f, yellow);
+    // ladeira de pedra até a rua de cima
     Cube(28,1.85f,-4, 10,.4f,16.5f, stone, -14);
     Cube(28,2,14, 10,4,20.4f, stone);
-    for(int i=0;i<3;i++) { Cube(36,6,7+i*7, 5,4,5.5f, i==1?blue:white); Cube(36,8.4f,7+i*7, 5.6f,.8f,6, roof); }
-    // posto de gasolina (oeste)
-    Cube(-27,5,-8, 14,.6f,10, red);
-    foreach(int x in new[]{-33,-21}) foreach(int z in new[]{-12,-4}) Cube(x,2.4f,z, .4f,4.8f,.4f, white);
+    for(float x=23.6f;x<33;x+=1.25f) for(float z=-11.4f;z<3.6f;z+=1.25f)
+      Deco(PrimitiveType.Cube,x,.08f+(z+12)*.25f,z, 1.1f,.1f,1.15f, cobble[Random.Range(0,3)], -14);
+    // casario
+    for(int i=0;i<3;i++) House(37,4,7+i*7, 5,3.6f,5.5f, trims[i], -1);
+    for(int i=-3;i<=3;i++) House(i*8.5f,0,-33, 7.5f,3.6f+(i&1)*.6f,6, trims[(i+3)%4], 1);
+    foreach(int i in new[]{0,1}) House(-22-i*9,0,18, 8,4,6, trims[i], -1);
+    // posto na neblina: cobertura com faixa de luz e letreiro vermelho
+    Cube(-27,4.8f,-8, 14,.5f,10, stone);
+    foreach(int s in new[]{-1,1}) Deco(PrimitiveType.Cube,-27,4.8f,-8+s*5.05f, 14,.2f,.1f, Color.white);
+    foreach(int x in new[]{-32,-22}) Cube(x,2.3f,-8, .5f,4.6f,.5f, white);
     foreach(int x in new[]{-30,-24}) Cube(x,.9f,-8, 1,1.8f,.7f, red);
-    Lamp(new Vector3(-27,4.3f,-8));
-    // casario e postes
-    for(int i=-3;i<=3;i++) { Cube(i*9,2,-33, 7,4,6, i%2==0?white:blue); Cube(i*9,4.4f,-33, 7.6f,.8f,6.6f, roof); }
+    Deco(PrimitiveType.Cube,-27,5.8f,-8, 4,1.2f,.3f, Color.red);
+    Lamp(new Vector3(-30,4.2f,-8)); Lamp(new Vector3(-24,4.2f,-8));
+    // postes da praça
     foreach(int x in new[]{-11,11}) foreach(int z in new[]{-11,11}) { Cube(x,2,z, .2f,4,.2f, stone); Lamp(new Vector3(x,4.2f,z)); }
-    foreach(int s in new[]{-1,1}) { Cube(s*44,3,0, 1,8,90, stone); Cube(0,3,s*44, 90,8,1, stone); }
+    // mata e serras ao fundo
+    for(int i=0;i<28;i++) {
+      float a=i*Mathf.PI*2/28, cx=Mathf.Cos(a), cz=Mathf.Sin(a);
+      Deco(PrimitiveType.Sphere,cx*43,3,cz*43, 7,Random.Range(6,10),7, leaf);
+      if(i%3==0) Deco(PrimitiveType.Sphere,cx*70,0,cz*70, 40,Random.Range(20,34),40, leaf);
+    }
+    // limites invisíveis
+    foreach(int s in new[]{-1,1}) {
+      Box(PrimitiveType.Cube,new Vector3(s*44,3,0),new Vector3(1,8,90),stone).GetComponent<Renderer>().enabled=false;
+      Box(PrimitiveType.Cube,new Vector3(0,3,s*44),new Vector3(90,8,1),stone).GetComponent<Renderer>().enabled=false;
+    }
   }
   void Lamp(Vector3 p) {
     var l=new GameObject("Poste").AddComponent<Light>();
