@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - fix/android-ci-hardening
+      - feature/deadline-zombie-overhaul
 
 permissions:
   contents: read
