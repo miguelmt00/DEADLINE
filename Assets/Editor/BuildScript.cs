@@ -1,15 +1,15 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Rendering;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 public static class BuildScript {
   public static void Android() {
     try {
-      // Gera uma cena mínima e os recursos usados pelo protótipo.
-      // O jogo cria o mapa e a lógica em runtime, então não depende de uma cena
-      // montada manualmente no Editor.
       const string generatedFolder = "Assets/Gerado";
       const string resourcesFolder = generatedFolder + "/Resources";
       const string scenePath = generatedFolder + "/Main.unity";
@@ -20,12 +20,26 @@ public static class BuildScript {
       Directory.CreateDirectory(resourcesFolder);
       AssetDatabase.Refresh();
 
-      var shader = Shader.Find("Standard");
-      if (shader == null)
-        throw new InvalidOperationException("Shader Standard não encontrado. Verifique se o projeto está usando o render pipeline Built-in.");
+      // URP é criado durante o build para que o APK use o mesmo pipeline
+      // esperado pelos efeitos de Volume, Motion Blur e pelos shaders do projeto.
+      var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+      renderer.name = "DEADLINE Universal Renderer";
+      AssetDatabase.CreateAsset(renderer, generatedFolder + "/Renderer.asset");
+      ResourceReloader.ReloadAllNullIn(renderer, UniversalRenderPipelineAsset.packagePath);
 
-      var baseMaterial = new Material(shader);
+      var urp = UniversalRenderPipelineAsset.Create(renderer);
+      urp.name = "DEADLINE URP";
+      AssetDatabase.CreateAsset(urp, generatedFolder + "/DEADLINE_URP.asset");
+      GraphicsSettings.renderPipelineAsset = urp;
+      QualitySettings.renderPipeline = urp;
+
+      var litShader = Shader.Find("Universal Render Pipeline/Lit");
+      if (litShader == null)
+        throw new InvalidOperationException("Shader URP/Lit não encontrado. Verifique o pacote Universal RP.");
+
+      var baseMaterial = new Material(litShader);
       baseMaterial.name = "Base";
+      baseMaterial.SetFloat("_Smoothness", 0.18f);
       AssetDatabase.CreateAsset(baseMaterial, resourcesFolder + "/Base.mat");
 
       var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);

@@ -56,6 +56,7 @@ public class Game : MonoBehaviour {
     playerVisual=player.gameObject.AddComponent<PlayerVisual>();
     playerVisual.Initialize(player.transform,baseMat);
     cam=new GameObject("Cam").AddComponent<Camera>();
+    cam.tag="MainCamera"; // necessário para Camera.main, skybox e pós-processamento URP
     cam.gameObject.AddComponent<AudioListener>();
     cam.clearFlags=CameraClearFlags.SolidColor; cam.backgroundColor=RenderSettings.fogColor;
     tracer=gameObject.AddComponent<LineRenderer>();

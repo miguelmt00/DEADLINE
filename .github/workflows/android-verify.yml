@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in ProjectSettings/ProjectVersion.txt Packages/manifest.json Assets/Editor/BuildScript.cs; do
+          for file in ProjectSettings/ProjectVersion.txt Packages/manifest.json Assets/Editor/BuildScript.cs Assets/Scripts/GraficosDeadline.cs Assets/Resources/Ceu.shader Assets/Resources/Cinza.shader; do
             if [[ ! -f "$file" ]]; then
               echo "::error::Arquivo obrigatorio ausente: $file"
               exit 1
@@ -51,7 +51,15 @@ jobs:
           echo "Arquivos principais encontrados."
           cat ProjectSettings/ProjectVersion.txt
           python3 -m json.tool Packages/manifest.json >/dev/null
-          echo "manifest.json e um JSON valido."
+          python3 - <<'PY'
+import json
+with open("Packages/manifest.json", encoding="utf-8") as f:
+    data = json.load(f)
+deps = data.get("dependencies", {})
+if "com.unity.render-pipelines.universal" not in deps:
+    raise SystemExit("Pacote Universal Render Pipeline ausente do manifest.json")
+print("manifest.json válido e URP declarado.")
+PY
 
       - name: Validar Secrets Unity
         shell: bash
