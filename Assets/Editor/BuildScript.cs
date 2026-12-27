@@ -2,13 +2,19 @@ using System;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 public static class BuildScript {
   public static void Android() {
+    try {
+    // Recria somente os assets temporários gerados por este build.
+    if (AssetDatabase.IsValidFolder("Assets/Gerado"))
+      AssetDatabase.DeleteAsset("Assets/Gerado");
     Directory.CreateDirectory("Assets/Gerado/Resources");
+    AssetDatabase.Refresh();
     var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();
     AssetDatabase.CreateAsset(renderer,"Assets/Gerado/Renderer.asset");
     ResourceReloader.ReloadAllNullIn(renderer,UniversalRenderPipelineAsset.packagePath);
@@ -30,6 +36,17 @@ public static class BuildScript {
     int i=Array.IndexOf(args,"-customBuildPath");
     var path=i>=0?args[i+1]:"build/Android/DEADLINE.apk";
     var report=BuildPipeline.BuildPlayer(new[]{"Assets/Gerado/Main.unity"},path,BuildTarget.Android,BuildOptions.None);
-    if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+    if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded) {
+      Debug.LogError("DEADLINE: a compilação Android falhou. Consulte os erros acima no log do Unity.");
+      EditorApplication.Exit(1);
+      return;
+    }
+    Debug.Log("DEADLINE: APK gerado em " + path);
+    EditorApplication.Exit(0);
+    }
+    catch(Exception exception) {
+      Debug.LogException(exception);
+      EditorApplication.Exit(1);
+    }
   }
 }

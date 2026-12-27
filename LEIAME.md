@@ -1,7 +1,28 @@
 # DEADLINE
-1. Copie o conteúdo para a raiz do repositório. Se já existir ProjectVersion.txt ou manifest.json, mantenha os seus (o projeto precisa do URP).
-2. Em Settings > Secrets and variables > Actions, crie UNITY_LICENSE (conteúdo do .ulf), UNITY_EMAIL e UNITY_PASSWORD.
-3. Faça push na main. O APK fica em Actions > execução > Artifacts.
-4. Ícones: coloque em Assets/Resources/Icons como revolver.png, escopeta.png e miniuzi.png.
 
-No editor, execute o workflow pelo menos uma vez ou crie Assets/Resources/Base.mat (URP/Lit) para testar no Play.
+Projeto de survival zombie / wave shooter ambientado em uma cidade fictícia do interior de Minas Gerais.
+
+## Projeto Unity
+
+- Versão: Unity 2022.3.45f1
+- Renderização: Universal Render Pipeline (URP) 14.0.11
+- Plataforma de teste: Android (ARM64)
+
+Estrutura principal:
+
+- `Assets/Scripts/Game.cs`: lógica do jogo.
+- `Assets/Editor/BuildScript.cs`: configuração e compilação do APK.
+- `Packages/manifest.json`: dependências Unity.
+- `ProjectSettings/ProjectVersion.txt`: versão do Editor.
+
+## Gerar APK Android
+
+Consulte [BUILD_ANDROID.md](BUILD_ANDROID.md) para configurar os Secrets de licença da Unity e executar o workflow **DEADLINE - Android APK** em GitHub Actions.
+
+O APK de teste é publicado como artefato `DEADLINE-Android-APK` ao final de uma compilação bem-sucedida.
+
+## Observações
+
+- Não coloque credenciais ou arquivos de licença no repositório.
+- Os ícones de armas são carregados de `Resources/Icons`; se não estiverem disponíveis, o jogo continua usando os nomes das armas.
+- O APK precisa ser instalado e testado em um aparelho Android real antes de ser considerado validado.
