@@ -52,7 +52,7 @@ public class Game : MonoBehaviour {
     QualitySettings.shadowDistance=55; QualitySettings.shadowResolution=ShadowResolution.High; QualitySettings.antiAliasing=2;
     SetupAudio();
     Map();
-    player=Actor(Vector3.up,new Color(.2f,.35f,.7f));
+    player=Actor(Vector3.zero,new Color(.2f,.35f,.7f));
     playerVisual=player.gameObject.AddComponent<PlayerVisual>();
     playerVisual.Initialize(player.transform,baseMat);
     cam=new GameObject("Cam").AddComponent<Camera>();
@@ -262,7 +262,7 @@ public class Game : MonoBehaviour {
   CharacterController Actor(Vector3 p,Color c) {
     var actor=new GameObject("Actor"); actor.transform.position=p;
     var cc=actor.AddComponent<CharacterController>();
-    cc.height=2f; cc.radius=.42f; cc.center=Vector3.zero;
+    cc.height=2f; cc.radius=.42f; cc.center=Vector3.up;
     cc.slopeLimit=50; cc.stepOffset=.35f;
     return cc;
   }
@@ -350,7 +350,7 @@ public class Game : MonoBehaviour {
     }
     if(toSpawn>0 && zombies.Count<25 && Time.time>nextSpawn) {
       nextSpawn=Time.time+.6f; toSpawn--;
-      Vector3[] spots={new Vector3(-40,1,30),new Vector3(-40,1,-24),new Vector3(20,1,-24),new Vector3(12,1,38),new Vector3(28,5,20)};
+      Vector3[] spots={new Vector3(-40,0,30),new Vector3(-40,0,-24),new Vector3(20,0,-24),new Vector3(12,0,38),new Vector3(28,4,20)};
       bool boss=wave>=5 && wave%5==0 && toSpawn==4+wave*3-1;
       bool runner=!boss && wave>=3 && Random.value<.27f;
       bool brute=!boss && !runner && wave>=4 && Random.value<.22f;
