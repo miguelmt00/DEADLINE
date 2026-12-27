@@ -95,6 +95,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ ! -d build ]]; then
+            echo "::error::A Unity nao criou a pasta build/."
+            exit 1
+          fi
+          # O game-ci executa a Unity em container e pode deixar os arquivos como root.
+          sudo chown -R "$(id -u):$(id -g)" build
           mkdir -p build/verified
           mapfile -t apks < <(find build -type f -iname '*.apk' ! -path 'build/verified/*' -print)
           if (( ${#apks[@]} == 0 )); then
