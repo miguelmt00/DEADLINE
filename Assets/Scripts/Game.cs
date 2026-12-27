@@ -2,15 +2,21 @@ using System.Collections.Generic;
 using UnityEngine;
 
 public class Game : MonoBehaviour {
-  class Gun { public string name, icon; public int price, dmg, mag, ammo, pellets=1; public float spread, reload; public float rate; public bool owned; }
+  class Gun { public string name, icon; public int price, dmg, mag, ammo, reserve, pellets=1; public float spread, reload; public float rate; public bool owned; }
   Gun[] guns = {
-    new Gun{name="Revólver .38",icon="revolver",dmg=40,rate=.45f,mag=6,ammo=6,reload=.45f,owned=true},
-    new Gun{name="Cano duplo",icon="escopeta",dmg=22,rate=.35f,mag=2,ammo=2,reload=2,pellets=8,spread=5},
-    new Gun{name="Mini Uzi",icon="miniuzi",price=1500,dmg=14,rate=.07f,mag=32,ammo=32,reload=1.5f,spread=2}};
+    new Gun{name="Revólver .38",icon="revolver",dmg=40,rate=.45f,mag=6,ammo=6,reserve=30,reload=1.25f,owned=true},
+    new Gun{name="Cano duplo",icon="escopeta",dmg=22,rate=.35f,mag=2,ammo=2,reserve=16,reload=2,pellets=8,spread=5},
+    new Gun{name="Mini Uzi",icon="miniuzi",price=1500,dmg=14,rate=.07f,mag=32,ammo=32,reserve=96,reload=1.5f,spread=2}};
   GameObject shotgunItem; string msg; float msgUntil;
   void Say(string text,float secs=5) { msg=text; msgUntil=Time.time+secs; }
-  class Zombie { public CharacterController cc; public int hp; public float speed, nextHit; }
+  class Zombie { public CharacterController cc; public int hp; public float speed,nextHit,nextGroan; public ZombieVisual visual; public bool runner,brute,boss; }
+  class AmmoPickup { public GameObject go; public int amount; }
   List<Zombie> zombies = new List<Zombie>();
+  List<AmmoPickup> ammoPickups = new List<AmmoPickup>();
+  Dictionary<Collider,Zombie> hitOwners = new Dictionary<Collider,Zombie>();
+  AudioSource audioSource, ambienceSource;
+  AudioClip shotClip,reloadClip,stepClip,groanClip,ambienceClip;
+  float nextStep; int missionKills; string missionText="Elimine os infectados";
   Dictionary<Color,Material> mats = new Dictionary<Color,Material>();
   CharacterController player; Camera cam; Material baseMat; LineRenderer tracer;
   int gun, points, wave, toSpawn, moveId=-1, lookId=-1;
@@ -39,8 +45,10 @@ public class Game : MonoBehaviour {
     RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;
     RenderSettings.ambientLight=new Color(.25f,.28f,.38f);
     var moon=new GameObject("Lua").AddComponent<Light>();
-    moon.type=LightType.Directional; moon.intensity=.5f; moon.color=new Color(.6f,.7f,1);
-    moon.transform.rotation=Quaternion.Euler(50,30,0);
+    moon.type=LightType.Directional; moon.intensity=.55f; moon.color=new Color(.62f,.7f,1);
+    moon.shadows=LightShadows.Soft; moon.shadowStrength=.78f; moon.transform.rotation=Quaternion.Euler(50,30,0);
+    QualitySettings.shadowDistance=55; QualitySettings.shadowResolution=ShadowResolution.High; QualitySettings.antiAliasing=2;
+    SetupAudio();
     Map();
     player=Actor(Vector3.up, new Color(.2f,.35f,.7f));
     cam=new GameObject("Cam").AddComponent<Camera>();
@@ -49,6 +57,7 @@ public class Game : MonoBehaviour {
     tracer.material=new Material(baseMat){color=Color.yellow}; tracer.widthMultiplier=.05f; tracer.enabled=false;
     shotgunItem=Box(PrimitiveType.Cube,new Vector3(-31,.9f,13),new Vector3(1.4f,.2f,.2f),Color.yellow);
     Destroy(shotgunItem.GetComponent<Collider>()); Lamp(new Vector3(-31,2.5f,13));
+    CreateAmmoBox(new Vector3(-8,.5f,7),18); CreateAmmoBox(new Vector3(20,.5f,-16),24); CreateAmmoBox(new Vector3(-28,.5f,-5),18);
     Say("RÁDIO: \"Moradores de Santa Helena do Vale, o prazo para evacuação está terminando.\"",8);
   }
 
@@ -139,6 +148,37 @@ public class Game : MonoBehaviour {
     l.type=LightType.Point; l.range=14; l.intensity=4; l.color=new Color(1,.7f,.35f); l.transform.position=p;
   }
 
+  void SetupAudio() {
+    audioSource=gameObject.AddComponent<AudioSource>(); audioSource.playOnAwake=false;
+    shotClip=MakeClip("Tiro",110,.12f,.55f,true); reloadClip=MakeClip("Recarga",380,.2f,.22f,false);
+    stepClip=MakeClip("Passos",65,.1f,.2f,true); groanClip=MakeClip("Gemido",48,.7f,.3f,true);
+    ambienceClip=MakeClip("Noite",38,3f,.1f,true);
+    ambienceSource=gameObject.AddComponent<AudioSource>(); ambienceSource.clip=ambienceClip;
+    ambienceSource.loop=true; ambienceSource.volume=.2f; ambienceSource.Play();
+  }
+  AudioClip MakeClip(string name,float frequency,float duration,float volume,bool noise) {
+    int rate=22050,count=Mathf.CeilToInt(rate*duration); float[] data=new float[count];
+    for(int i=0;i<count;i++) { float t=i/(float)rate; float env=Mathf.Clamp01(Mathf.Min(t*30,(duration-t)*10));
+      float v=Mathf.Sin(2*Mathf.PI*frequency*t); if(noise) v=v*.4f+(Random.value*2-1)*.6f; data[i]=v*env*volume; }
+    var clip=AudioClip.Create(name,count,1,rate,false); clip.SetData(data,0); return clip;
+  }
+  void Play(AudioClip clip,float volume=1) { if(audioSource && clip) audioSource.PlayOneShot(clip,volume); }
+  void CreateAmmoBox(Vector3 p,int amount) {
+    var box=Box(PrimitiveType.Cube,p,new Vector3(.65f,.48f,.55f),new Color(.68f,.38f,.12f)); box.name="Caixa de munição";
+    ammoPickups.Add(new AmmoPickup{go=box,amount=amount});
+  }
+  void Pickups() {
+    for(int i=ammoPickups.Count-1;i>=0;i--) {
+      var item=ammoPickups[i]; if(!item.go) { ammoPickups.RemoveAt(i); continue; }
+      item.go.transform.Rotate(0,45*Time.deltaTime,0);
+      if(Vector3.Distance(player.transform.position,item.go.transform.position)<1.8f) {
+        var w=guns[gun]; int n=Mathf.Min(item.amount,w.mag*3-w.reserve);
+        if(n>0) { w.reserve+=n; Say("Munição coletada: +"+n); Play(reloadClip,.5f); }
+        Destroy(item.go); ammoPickups.RemoveAt(i);
+      }
+    }
+  }
+
   CharacterController Actor(Vector3 p, Color c) {
     var g=Box(PrimitiveType.Capsule,p,Vector3.one,c);
     Destroy(g.GetComponent<Collider>());
@@ -157,13 +197,9 @@ public class Game : MonoBehaviour {
     player.transform.rotation=rot;
     player.SimpleMove(rot*new Vector3(move.x,0,move.y)*(running?9:5));
     var w=guns[gun];
-    if(gun==0 && firing && w.ammo>0) reloadEnd=0;
-    if(reloadEnd>0 && Time.time>=reloadEnd) {
-      w.ammo = gun==0 ? w.ammo+1 : w.mag;   // o revólver recarrega uma bala por vez
-      reloadEnd = w.ammo<w.mag ? Time.time+w.reload : 0;
-    }
-    Find();
-    Waves(); Zombies();
+    if(reloadEnd>0 && Time.time>=reloadEnd) { int n=Mathf.Min(w.mag-w.ammo,w.reserve); w.ammo+=n; w.reserve-=n; reloadEnd=0; }
+    Find(); Pickups(); Waves(); Zombies();
+    if((move.sqrMagnitude>.12f || running) && Time.time>nextStep) { nextStep=Time.time+(running?.3f:.5f); Play(stepClip,running?1:.55f); }
     tracer.enabled &= Time.time<nextShot-guns[gun].rate*.5f;
     if(firing && reloadEnd==0 && w.ammo>0 && Time.time>=nextShot) Shoot();
     else if(firing && w.ammo==0) StartReload();
@@ -209,7 +245,7 @@ public class Game : MonoBehaviour {
     firing=fireId>=0;
   }
   void Release() { moveId=lookId=fireId=-1; move=Vector2.zero; firing=false; }
-  void StartReload() { if(reloadEnd==0 && guns[gun].ammo<guns[gun].mag) reloadEnd=Time.time+guns[gun].reload; }
+  void StartReload() { var w=guns[gun]; if(reloadEnd==0 && w.ammo<w.mag && w.reserve>0) { reloadEnd=Time.time+w.reload; Play(reloadClip,.5f); } else if(w.reserve==0 && w.ammo==0) Say("Sem munição! Procure caixas pelo mapa.",2); }
   void Pick(int i) {
     if(!guns[i].owned) return;
     if(gun!=i) reloadEnd=0;
@@ -234,25 +270,33 @@ public class Game : MonoBehaviour {
     if(toSpawn>0 && zombies.Count<25 && Time.time>nextSpawn) {
       nextSpawn=Time.time+.6f; toSpawn--;
       Vector3[] spots={new Vector3(-40,1,30),new Vector3(-40,1,-24),new Vector3(20,1,-24),new Vector3(12,1,38),new Vector3(28,5,20)};
-      bool runner=wave>=3 && Random.value<.25f;
-      zombies.Add(new Zombie{cc=Actor(spots[Random.Range(0,spots.Length)],runner?new Color(.55f,.3f,.2f):new Color(.3f,.5f,.25f)),
-        hp=runner?30+wave*5:50+wave*12, speed=runner?6.5f:Mathf.Min(2+wave*.2f,4)});
+      bool boss=wave>=5 && wave%5==0 && toSpawn==4+wave*3-1;
+      bool runner=!boss && wave>=3 && Random.value<.27f;
+      bool brute=!boss && !runner && wave>=4 && Random.value<.22f;
+      var root=Actor(spots[Random.Range(0,spots.Length)],Color.clear);
+      var visual=root.gameObject.AddComponent<ZombieVisual>(); visual.Initialize(root.transform,boss,brute,runner,baseMat);
+      var z=new Zombie{cc=root,visual=visual,hp=boss?650:brute?150:runner?35:60,
+        speed=boss?1.65f:brute?1.35f:runner?6.4f:Mathf.Min(2.15f+wave*.18f,4.2f),
+        boss=boss,brute=brute,runner=runner,nextGroan=Time.time+Random.Range(4f,9f)};
+      foreach(var hit in visual.Hitboxes) if(hit) hitOwners[hit]=z;
+      zombies.Add(z); if(boss) Say("ALERTA: UM TANQUE INFECTADO ESTÁ CHEGANDO!",5);
     }
   }
   void Zombies() {
-    foreach(var z in zombies) {
-      var d=player.transform.position-z.cc.transform.position;
-      var flat=new Vector3(d.x,0,d.z).normalized;
-      if((z.cc.collisionFlags&CollisionFlags.Sides)!=0) flat=(flat+Vector3.Cross(Vector3.up,flat)).normalized; // contorna
-      z.cc.transform.forward=flat==Vector3.zero?Vector3.forward:flat;
-      z.cc.SimpleMove(flat*z.speed);
-      if(d.magnitude<1.5f && Time.time>z.nextHit) { z.nextHit=Time.time+1; hp-=10; }
+    for(int i=zombies.Count-1;i>=0;i--) {
+      var z=zombies[i]; if(!z.cc) { zombies.RemoveAt(i); continue; }
+      var d=player.transform.position-z.cc.transform.position; var flat=new Vector3(d.x,0,d.z).normalized;
+      if((z.cc.collisionFlags&CollisionFlags.Sides)!=0) flat=(flat+Vector3.Cross(Vector3.up,flat)).normalized;
+      z.cc.transform.forward=flat==Vector3.zero?Vector3.forward:flat; z.cc.SimpleMove(flat*z.speed);
+      z.visual.Animate(Time.time,z.speed);
+      if(Time.time>z.nextGroan) { z.nextGroan=Time.time+Random.Range(5f,11f); Play(groanClip,z.boss?.9f:.5f); }
+      if(d.magnitude<(z.boss?2.1f:1.5f) && Time.time>z.nextHit) { z.nextHit=Time.time+1; hp-=z.boss?22:z.brute?16:10; }
     }
   }
   void Shoot() {
-    var g=guns[gun]; nextShot=Time.time+g.rate;
+    var g=guns[gun]; nextShot=Time.time+g.rate; Play(shotClip,gun==1?1.2f:1f);
     var from=player.transform.position+Vector3.up*.4f;
-    if(--g.ammo<=0) StartReload();
+    g.ammo--; if(g.ammo<=0) StartReload();
     var view=cam.transform.forward;
     var aim=cam.transform.position+view*50;
     if(Physics.Raycast(cam.transform.position,view,out var c,50)) aim=c.point;
@@ -268,8 +312,14 @@ public class Game : MonoBehaviour {
       var end=from+d*50;
       if(Physics.Raycast(from,d,out var h,50)) {
         end=h.point;
-        var z=zombies.Find(x=>x.cc && x.cc==h.collider);
-        if(z!=null && (z.hp-=g.dmg)<=0) { points+=25; zombies.Remove(z); z.cc.enabled=false; Destroy(z.cc.gameObject); }
+        Zombie z; hitOwners.TryGetValue(h.collider,out z);
+        if(z!=null && z.cc && (z.hp-=g.dmg)<=0) {
+          points+=z.boss?250:z.brute?60:25; missionKills++;
+          foreach(var hit in z.visual.Hitboxes) if(hit) hitOwners.Remove(hit);
+          zombies.Remove(z); z.cc.enabled=false; Destroy(z.cc.gameObject);
+          if(Random.value<(z.boss?.9f:.28f)) CreateAmmoBox(z.cc.transform.position+Vector3.up*.25f,Random.Range(10,25));
+          if(z.boss) Say("CHEFE ELIMINADO! +250 PONTOS",4);
+        }
       }
       tracer.enabled=true; tracer.SetPosition(0,from+player.transform.forward*.6f); tracer.SetPosition(1,end);
     }
@@ -284,7 +334,15 @@ public class Game : MonoBehaviour {
     GUI.skin.label.fontSize=GUI.skin.button.fontSize=14; GUI.skin.label.wordWrap=true;
     GUI.skin.label.alignment=TextAnchor.MiddleCenter;
     Color dark=new Color(0,0,0,.55f), on=new Color(.8f,.5f,.1f,.8f);
-    Button(new Rect(16,14,170,52),$"VIDA {Mathf.Max(0,hp):0}/100\nONDA {wave} · {points} pts",dark);
+    Button(new Rect(16,14,190,58),"",dark);
+    GUI.Label(new Rect(25,16,170,20),$"♥ {Mathf.Max(0,hp):0}/100   ONDA {wave}");
+    GUI.DrawTexture(new Rect(26,42,158,12),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.2f,.05f,.05f));
+    GUI.DrawTexture(new Rect(26,42,158*Mathf.Clamp01(hp/100f),12),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.75f,.12f,.1f));
+    Button(new Rect(W-188,72,172,54),"",dark);
+    GUI.Label(new Rect(W-184,74,164,20),missionText);
+    GUI.Label(new Rect(W-184,96,164,22),$"☠ {missionKills} / {10+wave*3}");
+    GUI.DrawTexture(new Rect(W-178,120,152,7),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.15f,.15f,.15f));
+    GUI.DrawTexture(new Rect(W-178,120,152*Mathf.Clamp01(missionKills/(float)(10+wave*3)),7),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.85f,.55f,.12f));
     for(int i=0;i<3;i++) {
       var g=guns[i]; var r=Shop(i);
       Button(r,"",i==gun?on:dark);
@@ -298,7 +356,7 @@ public class Game : MonoBehaviour {
     Button(Run,"CORRER",running?on:dark,34);
     Button(Fire,"ATIRAR\n+ MIRAR",new Color(.75f,.15f,.1f,.85f),56);
     Button(Reload,reloadEnd>0?"...":"RECARGA",dark,34);
-    Button(new Rect(W-116,148,92,44),$"{guns[gun].ammo} / ∞",dark);
+    Button(new Rect(W-116,148,92,44),$"▣ {guns[gun].ammo} / {guns[gun].reserve}",dark);
     GUI.Label(new Rect(W/2-20,Screen.height/S/2-20,40,40),"+");
     if(Time.time<msgUntil) Button(new Rect(W/2-220,68,440,40),msg,dark);
     var mid=new Rect(W/2-160,150,320,70);
