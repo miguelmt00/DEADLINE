@@ -2,11 +2,13 @@ using System.Collections.Generic;
 using UnityEngine;
 
 public class Game : MonoBehaviour {
-  class Gun { public string name, icon; public int price, dmg, mag, ammo; public float rate; public bool owned; }
+  class Gun { public string name, icon; public int price, dmg, mag, ammo, pellets=1; public float spread, reload; public float rate; public bool owned; }
   Gun[] guns = {
-    new Gun{name="2x Uzi",icon="uzi",mag=60,ammo=60,dmg=12,rate=.07f,owned=true},
-    new Gun{name="AK-47",icon="ak47",mag=30,ammo=30,price=1500,dmg=34,rate=.11f},
-    new Gun{name="Minigun",icon="minigun",mag=200,ammo=200,price=5000,dmg=28,rate=.04f}};
+    new Gun{name="Revólver .38",icon="revolver",dmg=40,rate=.45f,mag=6,ammo=6,reload=.45f,owned=true},
+    new Gun{name="Cano duplo",icon="escopeta",dmg=22,rate=.35f,mag=2,ammo=2,reload=2,pellets=8,spread=5},
+    new Gun{name="Mini Uzi",icon="miniuzi",price=1500,dmg=14,rate=.07f,mag=32,ammo=32,reload=1.5f,spread=2}};
+  GameObject shotgunItem; string msg; float msgUntil;
+  void Say(string text,float secs=5) { msg=text; msgUntil=Time.time+secs; }
   class Zombie { public CharacterController cc; public int hp; public float speed, nextHit; }
   List<Zombie> zombies = new List<Zombie>();
   Dictionary<Color,Material> mats = new Dictionary<Color,Material>();
@@ -45,6 +47,9 @@ public class Game : MonoBehaviour {
     cam.clearFlags=CameraClearFlags.SolidColor; cam.backgroundColor=RenderSettings.fogColor;
     tracer=gameObject.AddComponent<LineRenderer>();
     tracer.material=new Material(baseMat){color=Color.yellow}; tracer.widthMultiplier=.05f; tracer.enabled=false;
+    shotgunItem=Box(PrimitiveType.Cube,new Vector3(-31,.9f,13),new Vector3(1.4f,.2f,.2f),Color.yellow);
+    Destroy(shotgunItem.GetComponent<Collider>()); Lamp(new Vector3(-31,2.5f,13));
+    Say("RÁDIO: \"Moradores de Santa Helena do Vale, o prazo para evacuação está terminando.\"",8);
   }
 
   // enfeite sem colisão
@@ -109,11 +114,25 @@ public class Game : MonoBehaviour {
       Deco(PrimitiveType.Sphere,cx*43,3,cz*43, 7,Random.Range(6,10),7, leaf);
       if(i%3==0) Deco(PrimitiveType.Sphere,cx*70,0,cz*70, 40,Random.Range(20,34),40, leaf);
     }
+    // coreto
+    Cube(-6,.15f,-4, 5,.3f,5, stone);
+    foreach(int a in new[]{-1,1}) foreach(int b in new[]{-1,1}) Cube(-6+a*2.2f,1.8f,-4+b*2.2f, .2f,3,.2f, white);
+    Deco(PrimitiveType.Cube,-6,3.4f,-4, 5.4f,.3f,5.4f, green);
+    Deco(PrimitiveType.Sphere,-6,3.7f,-4, 3.5f,1.6f,3.5f, green);
+    // mercadinho e bar, com toldo
+    House(18,0,-18, 7,3.6f,6, green,1); Deco(PrimitiveType.Cube,18,2.9f,-14.4f, 7,.15f,1.4f, green, 15);
+    House(-17,0,-20, 7,3.6f,6, red,1); Deco(PrimitiveType.Cube,-17,2.9f,-16.4f, 7,.15f,1.4f, red, 15);
+    // veículos abandonados (o preto é o da gangue)
+    Car(14,-24,Color.black); Car(6,-18,red); Car(-13,6,blue); Car(15,4,white);
     // limites invisíveis
     foreach(int s in new[]{-1,1}) {
       Box(PrimitiveType.Cube,new Vector3(s*44,3,0),new Vector3(1,8,90),stone).GetComponent<Renderer>().enabled=false;
       Box(PrimitiveType.Cube,new Vector3(0,3,s*44),new Vector3(90,8,1),stone).GetComponent<Renderer>().enabled=false;
     }
+  }
+  void Car(float x,float z,Color c) {
+    Cube(x,.8f,z, 4,.9f,2, c); Deco(PrimitiveType.Cube,x-.3f,1.55f,z, 2,.7f,1.9f, c);
+    foreach(int a in new[]{-1,1}) foreach(int b in new[]{-1,1}) Deco(PrimitiveType.Sphere,x+a*1.3f,.4f,z+b, .8f,.8f,.4f, Color.black);
   }
   void Lamp(Vector3 p) {
     var l=new GameObject("Poste").AddComponent<Light>();
@@ -137,10 +156,17 @@ public class Game : MonoBehaviour {
     var rot=Quaternion.Euler(0,yaw,0);
     player.transform.rotation=rot;
     player.SimpleMove(rot*new Vector3(move.x,0,move.y)*(running?9:5));
-    if(reloadEnd>0 && Time.time>=reloadEnd) { guns[gun].ammo=guns[gun].mag; reloadEnd=0; }
+    var w=guns[gun];
+    if(gun==0 && firing && w.ammo>0) reloadEnd=0;
+    if(reloadEnd>0 && Time.time>=reloadEnd) {
+      w.ammo = gun==0 ? w.ammo+1 : w.mag;   // o revólver recarrega uma bala por vez
+      reloadEnd = w.ammo<w.mag ? Time.time+w.reload : 0;
+    }
+    Find();
     Waves(); Zombies();
     tracer.enabled &= Time.time<nextShot-guns[gun].rate*.5f;
-    if(firing && reloadEnd==0 && Time.time>=nextShot) Shoot();
+    if(firing && reloadEnd==0 && w.ammo>0 && Time.time>=nextShot) Shoot();
+    else if(firing && w.ammo==0) StartReload();
   }
   void LateUpdate() {
     var head=player.transform.position+Vector3.up*1.4f;
@@ -183,11 +209,21 @@ public class Game : MonoBehaviour {
     firing=fireId>=0;
   }
   void Release() { moveId=lookId=fireId=-1; move=Vector2.zero; firing=false; }
-  void StartReload() { if(reloadEnd==0 && guns[gun].ammo<guns[gun].mag) reloadEnd=Time.time+1.5f; }
+  void StartReload() { if(reloadEnd==0 && guns[gun].ammo<guns[gun].mag) reloadEnd=Time.time+guns[gun].reload; }
   void Pick(int i) {
-    if(!guns[i].owned) { if(points<guns[i].price) return; points-=guns[i].price; guns[i].owned=true; }
+    if(!guns[i].owned) return;
     if(gun!=i) reloadEnd=0;
     gun=i;
+  }
+  void Find() {
+    var pos=player.transform.position;
+    if(!guns[1].owned && Vector3.Distance(pos,new Vector3(-31,1,13))<2.5f) {
+      guns[1].owned=true; Destroy(shotgunItem); Say("Você achou uma escopeta de cano duplo.");
+    }
+    if(!guns[2].owned && Vector3.Distance(pos,new Vector3(14,1,-24))<3.5f) {
+      if(points>=guns[2].price) { points-=guns[2].price; guns[2].owned=true; Say("Mini Uzi comprada no carro da gangue."); }
+      else Say("Carro da gangue: a Mini Uzi custa 1500 pontos.",2);
+    }
   }
 
   void Waves() {
@@ -198,8 +234,9 @@ public class Game : MonoBehaviour {
     if(toSpawn>0 && zombies.Count<25 && Time.time>nextSpawn) {
       nextSpawn=Time.time+.6f; toSpawn--;
       Vector3[] spots={new Vector3(-40,1,30),new Vector3(-40,1,-24),new Vector3(20,1,-24),new Vector3(12,1,38),new Vector3(28,5,20)};
-      zombies.Add(new Zombie{cc=Actor(spots[Random.Range(0,spots.Length)],new Color(.3f,.5f,.25f)),
-        hp=50+wave*12, speed=Mathf.Min(2+wave*.2f,5)});
+      bool runner=wave>=3 && Random.value<.25f;
+      zombies.Add(new Zombie{cc=Actor(spots[Random.Range(0,spots.Length)],runner?new Color(.55f,.3f,.2f):new Color(.3f,.5f,.25f)),
+        hp=runner?30+wave*5:50+wave*12, speed=runner?6.5f:Mathf.Min(2+wave*.2f,4)});
     }
   }
   void Zombies() {
@@ -226,13 +263,16 @@ public class Game : MonoBehaviour {
       float a=Vector3.Angle(flat,new Vector3(z.cc.transform.position.x-cam.transform.position.x,0,z.cc.transform.position.z-cam.transform.position.z));
       if(a<best) { best=a; dir=d.normalized; }
     }
-    var end=from+dir*50;
-    if(Physics.Raycast(from,dir,out var h,50)) {
-      end=h.point;
-      var z=zombies.Find(x=>x.cc==h.collider);
-      if(z!=null && (z.hp-=g.dmg)<=0) { points+=25; zombies.Remove(z); Destroy(z.cc.gameObject); }
+    for(int i=0;i<g.pellets;i++) {
+      var d=Quaternion.Euler(Random.Range(-g.spread,g.spread),Random.Range(-g.spread,g.spread),0)*dir;
+      var end=from+d*50;
+      if(Physics.Raycast(from,d,out var h,50)) {
+        end=h.point;
+        var z=zombies.Find(x=>x.cc && x.cc==h.collider);
+        if(z!=null && (z.hp-=g.dmg)<=0) { points+=25; zombies.Remove(z); z.cc.enabled=false; Destroy(z.cc.gameObject); }
+      }
+      tracer.enabled=true; tracer.SetPosition(0,from+player.transform.forward*.6f); tracer.SetPosition(1,end);
     }
-    tracer.enabled=true; tracer.SetPosition(0,from+player.transform.forward*.6f); tracer.SetPosition(1,end);
   }
 
   void Button(Rect r,string text,Color c,float round=12) {
@@ -241,7 +281,7 @@ public class Game : MonoBehaviour {
   }
   void OnGUI() {
     GUI.matrix=Matrix4x4.Scale(new Vector3(S,S,1));
-    GUI.skin.label.fontSize=GUI.skin.button.fontSize=14;
+    GUI.skin.label.fontSize=GUI.skin.button.fontSize=14; GUI.skin.label.wordWrap=true;
     GUI.skin.label.alignment=TextAnchor.MiddleCenter;
     Color dark=new Color(0,0,0,.55f), on=new Color(.8f,.5f,.1f,.8f);
     Button(new Rect(16,14,170,52),$"VIDA {Mathf.Max(0,hp):0}/100\nONDA {wave} · {points} pts",dark);
@@ -250,7 +290,7 @@ public class Game : MonoBehaviour {
       Button(r,"",i==gun?on:dark);
       var icon=Resources.Load<Texture2D>("Icons/"+g.icon);
       if(icon) GUI.DrawTexture(r,icon,ScaleMode.ScaleToFit);
-      GUI.Label(r,g.owned?g.name:$"{g.name}\n{g.price}");
+      GUI.Label(r,g.owned?g.name:i==1?"Procure nos\ncasarões":"Carro da\ngangue: 1500");
     }
     Button(Pause,"II",dark);
     Button(Stick,"",new Color(1,1,1,.1f),64);
@@ -260,6 +300,7 @@ public class Game : MonoBehaviour {
     Button(Reload,reloadEnd>0?"...":"RECARGA",dark,34);
     Button(new Rect(W-116,148,92,44),$"{guns[gun].ammo} / ∞",dark);
     GUI.Label(new Rect(W/2-20,Screen.height/S/2-20,40,40),"+");
+    if(Time.time<msgUntil) Button(new Rect(W/2-220,68,440,40),msg,dark);
     var mid=new Rect(W/2-160,150,320,70);
     if(paused && GUI.Button(mid,"Continuar")) { paused=false; Time.timeScale=1; }
     if(hp<=0 && GUI.Button(mid,$"Você caiu na onda {wave}. Jogar de novo")) UnityEngine.SceneManagement.SceneManager.LoadScene(0);
