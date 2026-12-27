@@ -123,6 +123,7 @@ public class Deadline : MonoBehaviour
         lua.transform.rotation = Quaternion.Euler(50, -30, 0);
 
         MontarPraca();
+        Ambientar();
         CriarSons();
         escopeta = Bloco(new Vector3(18.3f, .8f, 15), new Vector3(.2f, .2f, 1.4f), Color.cyan, null, false);
 
@@ -146,7 +147,9 @@ public class Deadline : MonoBehaviour
     {
         Color pedra = new Color(.22f, .22f, .24f), branco = new Color(.8f, .78f, .72f),
               amarelo = new Color(.8f, .6f, .15f), barro = new Color(.45f, .18f, .1f);
-        Bloco(new Vector3(0, -.5f, 0), new Vector3(60, 1, 60), pedra);
+        var chao = Bloco(new Vector3(0, -.5f, 0), new Vector3(60, 1, 60), pedra).GetComponent<Renderer>().material;
+        chao.SetFloat("_Glossiness", .75f); // chão molhado
+        chao.SetFloat("_Smoothness", .75f);
 
         // Matriz
         Bloco(new Vector3(0, 4, 22), new Vector3(10, 8, 8), branco);
@@ -199,6 +202,88 @@ public class Deadline : MonoBehaviour
         {
             Destroy(Bloco(new Vector3(s * 30, 2, 0), new Vector3(1, 4, 60), pedra).GetComponent<Renderer>());
             Destroy(Bloco(new Vector3(0, 2, s * 30), new Vector3(60, 4, 1), pedra).GetComponent<Renderer>());
+        }
+    }
+
+    class Fogo : MonoBehaviour
+    {
+        public Light luz; public float forca;
+        void Update() { luz.intensity = forca * (.7f + Mathf.PerlinNoise(Time.time * 8, transform.position.x) * .6f); }
+    }
+
+    void Chama(Vector3 p)
+    {
+        var f = new GameObject("Fogo").AddComponent<Fogo>();
+        f.transform.position = p + Vector3.up;
+        f.luz = f.gameObject.AddComponent<Light>();
+        f.luz.color = new Color(1, .45f, .1f);
+        f.luz.range = 9;
+        f.forca = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline == null ? 3 : 18;
+        for (int i = 0; i < 5; i++)
+        {
+            var m = Bloco(p + new Vector3(Random.Range(-.5f, .5f), .35f, Random.Range(-.5f, .5f)),
+                          new Vector3(.25f, Random.Range(.5f, 1.1f), .25f), Color.black, null, false).GetComponent<Renderer>().material;
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", new Color(2.5f, Random.Range(.5f, 1.2f), 0));
+        }
+    }
+
+    void Ambientar()
+    {
+        Color entulho = new Color(.3f, .24f, .2f), ferro = new Color(.15f, .16f, .17f), saco = new Color(.45f, .4f, .27f),
+              alerta = new Color(.95f, .75f, .05f), serra = new Color(.02f, .05f, .05f);
+
+        // destroços (sem colisão, para ninguém ficar preso)
+        for (int i = 0; i < 160; i++)
+        {
+            var g = Bloco(new Vector3(Random.Range(-19f, 19f), .05f, Random.Range(-28f, 16f)),
+                new Vector3(Random.Range(.1f, .7f), Random.Range(.05f, .2f), Random.Range(.1f, .5f)), entulho * Random.Range(.5f, 1.3f), null, false);
+            g.transform.rotation = Quaternion.Euler(Random.Range(-15, 15), Random.Range(0, 360), Random.Range(-15, 15));
+        }
+        Chama(new Vector3(-9, 1.2f, -6));
+        Chama(new Vector3(12, 0, 14));
+        Chama(new Vector3(-13, 0, 13));
+
+        // janelas escuras pregadas com tábuas, mercadinho e bar
+        for (int lado = -1; lado <= 1; lado += 2)
+            for (int i = 0; i < 4; i++)
+                for (int j = -1; j <= 1; j += 2)
+                {
+                    var p = new Vector3(lado * 19.45f, 2.6f, -18 + i * 11 + j * 2.4f);
+                    Bloco(p, new Vector3(.1f, 1.2f, 1.2f), Color.black, null, false);
+                    Bloco(p - Vector3.right * lado * .08f, new Vector3(.05f, .18f, 1.5f), entulho, null, false)
+                        .transform.rotation = Quaternion.Euler(Random.Range(-35, 35), 0, 0);
+                }
+        Bloco(new Vector3(-19, 3.6f, -7), new Vector3(1.2f, .2f, 5), new Color(.1f, .35f, .2f), null, false); // mercadinho
+        Bloco(new Vector3(19, 3.6f, 4), new Vector3(1.2f, .2f, 5), new Color(.5f, .1f, .1f), null, false);   // bar
+
+        // posto fortificado
+        for (int x = 2; x <= 12; x += 10) Bloco(new Vector3(x, 2, -25), new Vector3(.4f, 4, .4f), ferro);
+        Bloco(new Vector3(7, 4.2f, -25), new Vector3(12, .5f, 6), new Color(.5f, .1f, .08f));
+        for (int x = 5; x <= 9; x += 4) Bloco(new Vector3(x, .8f, -25), new Vector3(.7f, 1.6f, .5f), Color.gray);
+        for (int i = 0; i < 9; i++)
+            if (i != 4) Bloco(new Vector3(3 + i, .35f, -21.5f), new Vector3(.95f, .7f, .6f), saco);
+
+        // torre de vigia
+        for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2)
+                Bloco(new Vector3(-9 + x * 1.2f, 3, -25 + z * 1.2f), new Vector3(.25f, 6, .25f), ferro);
+        Bloco(new Vector3(-9, 6, -25), new Vector3(3.4f, .25f, 3.4f), ferro);
+        Bloco(new Vector3(-9, 7.8f, -25), new Vector3(3.8f, .2f, 3.8f), entulho);
+
+        // placa de risco biológico
+        Bloco(new Vector3(-5, 1.8f, -21), new Vector3(1.6f, 1.6f, .1f), alerta);
+        for (int i = 0; i < 3; i++)
+        {
+            var d = Quaternion.Euler(0, 0, i * 120) * Vector3.up * .35f;
+            Bloco(new Vector3(-5, 1.8f, -20.92f) + d, new Vector3(.4f, .4f, .05f), Color.black, null, false, PrimitiveType.Sphere);
+        }
+
+        // serras ao redor
+        for (int i = 0; i < 14; i++)
+        {
+            var d = Quaternion.Euler(0, i * 26, 0) * Vector3.forward * 62;
+            Bloco(d, new Vector3(34, Random.Range(18, 34), 24), serra, null, false, PrimitiveType.Sphere);
         }
     }
 
