@@ -29,8 +29,7 @@ public class ZombieVisual : MonoBehaviour {
 
   public void Initialize(Transform root, bool isBoss, bool isBrute, bool isRunner, Material source) {
     boss=isBoss; brute=isBrute; runner=isRunner;
-    var rootRenderer=root.GetComponent<Renderer>();
-    if(rootRenderer) rootRenderer.enabled=false;
+    foreach(var existing in root.GetComponentsInChildren<Renderer>()) existing.enabled=false;
     body=new GameObject("Modelo humanoide").transform;
     body.SetParent(root,false);
     Color skin=boss?new Color(.25f,.31f,.22f):brute?new Color(.38f,.34f,.25f):runner?new Color(.48f,.32f,.25f):new Color(.34f,.43f,.29f);
