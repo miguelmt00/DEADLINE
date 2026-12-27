@@ -2,17 +2,18 @@ using System.Collections.Generic;
 using UnityEngine;
 
 public class Game : MonoBehaviour {
-  class Gun { public string name, icon; public int price, dmg; public float rate; public bool owned; }
+  class Gun { public string name, icon; public int price, dmg, mag, ammo; public float rate; public bool owned; }
   Gun[] guns = {
-    new Gun{name="2x Uzi",icon="uzi",dmg=12,rate=.07f,owned=true},
-    new Gun{name="AK-47",icon="ak47",price=1500,dmg=34,rate=.11f},
-    new Gun{name="Minigun",icon="minigun",price=5000,dmg=28,rate=.04f}};
+    new Gun{name="2x Uzi",icon="uzi",mag=60,ammo=60,dmg=12,rate=.07f,owned=true},
+    new Gun{name="AK-47",icon="ak47",mag=30,ammo=30,price=1500,dmg=34,rate=.11f},
+    new Gun{name="Minigun",icon="minigun",mag=200,ammo=200,price=5000,dmg=28,rate=.04f}};
   class Zombie { public CharacterController cc; public int hp; public float speed, nextHit; }
   List<Zombie> zombies = new List<Zombie>();
   CharacterController player; Camera cam; Material baseMat; LineRenderer tracer;
   int gun, points, wave, toSpawn, moveId=-1, lookId=-1;
   float hp=100, yaw, nextShot, nextSpawn, pause=3;
-  Vector2 origin, move; bool firing;
+  Vector2 origin, move; bool firing, running, paused;
+  int fireId=-1; float pitch=12, reloadEnd;
 
   [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)] static void Boot() =>
     UnityEngine.SceneManagement.SceneManager.sceneLoaded += (s,m) => new GameObject("Game").AddComponent<Game>();
@@ -27,7 +28,7 @@ public class Game : MonoBehaviour {
     Box(PrimitiveType.Cube,new Vector3(x,y,z),new Vector3(w,h,d),c,rx);
 
   void Start() {
-    Application.targetFrameRate=60;
+    Application.targetFrameRate=60; Time.timeScale=1;
     baseMat = Resources.Load<Material>("Base");
     RenderSettings.fog=true; RenderSettings.fogMode=FogMode.Exponential; RenderSettings.fogDensity=.035f;
     RenderSettings.fogColor=new Color(.09f,.11f,.15f);
@@ -83,45 +84,63 @@ public class Game : MonoBehaviour {
   }
 
   void Update() {
-    if(hp<=0) return;
+    if(hp<=0 || paused) return;
     Touches();
     yaw += Input.GetAxis("Horizontal")*(Application.isEditor?120*Time.deltaTime:0);
     if(Application.isEditor) { move.y=Input.GetAxis("Vertical"); firing=Input.GetKey(KeyCode.Space); }
     var rot=Quaternion.Euler(0,yaw,0);
     player.transform.rotation=rot;
-    player.SimpleMove(rot*new Vector3(move.x,0,move.y)*6);
+    player.SimpleMove(rot*new Vector3(move.x,0,move.y)*(running?9:5));
+    if(reloadEnd>0 && Time.time>=reloadEnd) { guns[gun].ammo=guns[gun].mag; reloadEnd=0; }
     Waves(); Zombies();
     tracer.enabled &= Time.time<nextShot-guns[gun].rate*.5f;
-    if(firing && Time.time>=nextShot) Shoot();
+    if(firing && reloadEnd==0 && Time.time>=nextShot) Shoot();
   }
   void LateUpdate() {
     var head=player.transform.position+Vector3.up*1.4f;
-    var want=head+Quaternion.Euler(12,yaw,0)*new Vector3(.8f,.3f,-5);
+    var want=head+Quaternion.Euler(pitch,yaw,0)*new Vector3(.8f,.3f,-5);
     if(Physics.Linecast(head,want,out var h)) want=h.point+h.normal*.2f;
-    cam.transform.position=want; cam.transform.rotation=Quaternion.Euler(12,yaw,0);
+    cam.transform.position=want; cam.transform.rotation=Quaternion.Euler(pitch,yaw,0);
   }
 
-  Rect FireRect => new Rect(Screen.width*.80f,Screen.height*.62f,Screen.height*.28f,Screen.height*.28f);
-  Rect ShopRect(int i) => new Rect(Screen.width*(.3f+i*.14f),Screen.height*.02f,Screen.width*.13f,Screen.height*.16f);
+  // tela de 390 de altura, igual ao desenho
+  float S => Screen.height/390f;
+  float W => Screen.width/S;
+  Rect Stick => new Rect(40,238,128,128);
+  Rect Run => new Rect(184,226,68,68);
+  Rect Fire => new Rect(W-136,254,112,112);
+  Rect Reload => new Rect(W-222,298,68,68);
+  Rect Pause => new Rect(W-68,14,48,48);
+  Rect Shop(int i) => new Rect(W/2-160+i*110,12,100,48);
 
   void Touches() {
-    firing=false;
     foreach(var t in Input.touches) {
-      var p=new Vector2(t.position.x,Screen.height-t.position.y);
+      var p=new Vector2(t.position.x,Screen.height-t.position.y)/S;
       bool end=t.phase==TouchPhase.Ended||t.phase==TouchPhase.Canceled;
-      if(FireRect.Contains(p)) firing|=!end;
       if(t.phase==TouchPhase.Began) {
-        for(int i=0;i<3;i++) if(ShopRect(i).Contains(p)) Pick(i);
-        if(p.x<Screen.width*.4f) { moveId=t.fingerId; origin=t.position; }
-        else if(p.y>Screen.height*.2f) lookId=t.fingerId;
+        if(Pause.Contains(p)) { paused=true; Time.timeScale=0; Release(); return; }
+        int shop=-1; for(int i=0;i<3;i++) if(Shop(i).Contains(p)) shop=i;
+        if(shop>=0) Pick(shop);
+        else if(Run.Contains(p)) running=!running;
+        else if(Reload.Contains(p)) StartReload();
+        else if(Fire.Contains(p)) fireId=t.fingerId;
+        else if(p.x<W*.4f) { moveId=t.fingerId; origin=t.position; }
+        else lookId=t.fingerId;
       }
-      if(t.fingerId==moveId) move=end?Vector2.zero:Vector2.ClampMagnitude((t.position-origin)/(Screen.height*.12f),1);
-      if(t.fingerId==lookId) yaw+=t.deltaPosition.x/Screen.width*220;
-      if(end) { if(t.fingerId==moveId) moveId=-1; if(t.fingerId==lookId) lookId=-1; }
+      if(t.fingerId==moveId) move=end?Vector2.zero:Vector2.ClampMagnitude((t.position-origin)/(50*S),1);
+      if(t.fingerId==lookId || t.fingerId==fireId) {
+        yaw+=t.deltaPosition.x/S*.25f;
+        pitch=Mathf.Clamp(pitch-t.deltaPosition.y/S*.15f,-15,35);
+      }
+      if(end) { if(t.fingerId==moveId) moveId=-1; if(t.fingerId==lookId) lookId=-1; if(t.fingerId==fireId) fireId=-1; }
     }
+    firing=fireId>=0;
   }
+  void Release() { moveId=lookId=fireId=-1; move=Vector2.zero; firing=false; }
+  void StartReload() { if(reloadEnd==0 && guns[gun].ammo<guns[gun].mag) reloadEnd=Time.time+1.5f; }
   void Pick(int i) {
     if(!guns[i].owned) { if(points<guns[i].price) return; points-=guns[i].price; guns[i].owned=true; }
+    if(gun!=i) reloadEnd=0;
     gun=i;
   }
 
@@ -150,34 +169,53 @@ public class Game : MonoBehaviour {
   void Shoot() {
     var g=guns[gun]; nextShot=Time.time+g.rate;
     var from=player.transform.position+Vector3.up*.4f;
-    var dir=player.transform.forward; float best=12;
+    if(--g.ammo<=0) StartReload();
+    var view=cam.transform.forward;
+    var aim=cam.transform.position+view*50;
+    if(Physics.Raycast(cam.transform.position,view,out var c,50)) aim=c.point;
+    var dir=(aim-from).normalized; float best=8;
+    var flat=new Vector3(view.x,0,view.z);
     foreach(var z in zombies) {   // mira assistida
-      var d=z.cc.transform.position-from; float a=Vector3.Angle(player.transform.forward,d);
+      var d=z.cc.transform.position-from;
+      float a=Vector3.Angle(flat,new Vector3(z.cc.transform.position.x-cam.transform.position.x,0,z.cc.transform.position.z-cam.transform.position.z));
       if(a<best) { best=a; dir=d.normalized; }
     }
     var end=from+dir*50;
     if(Physics.Raycast(from,dir,out var h,50)) {
       end=h.point;
       var z=zombies.Find(x=>x.cc==h.collider);
-      if(z!=null && (z.hp-=g.dmg)<=0) { points+=100; zombies.Remove(z); Destroy(z.cc.gameObject); }
+      if(z!=null && (z.hp-=g.dmg)<=0) { points+=25; zombies.Remove(z); Destroy(z.cc.gameObject); }
     }
     tracer.enabled=true; tracer.SetPosition(0,from+player.transform.forward*.6f); tracer.SetPosition(1,end);
   }
 
+  void Button(Rect r,string text,Color c,float round=12) {
+    GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,c,0,round);
+    GUI.Label(r,text);
+  }
   void OnGUI() {
-    GUI.skin.label.fontSize=GUI.skin.button.fontSize=Screen.height/28;
-    GUI.Label(new Rect(Screen.width*.03f,10,Screen.width*.27f,Screen.height*.3f),
-      $"DEADLINE\nVida: {Mathf.Max(0,hp):0}\nPontos: {points}\nOnda: {wave}");
+    GUI.matrix=Matrix4x4.Scale(new Vector3(S,S,1));
+    GUI.skin.label.fontSize=GUI.skin.button.fontSize=14;
+    GUI.skin.label.alignment=TextAnchor.MiddleCenter;
+    Color dark=new Color(0,0,0,.55f), on=new Color(.8f,.5f,.1f,.8f);
+    Button(new Rect(16,14,170,52),$"VIDA {Mathf.Max(0,hp):0}/100\nONDA {wave} · {points} pts",dark);
     for(int i=0;i<3;i++) {
-      var g=guns[i]; var r=ShopRect(i);
-      GUI.Box(r, i==gun?"▼":"");
+      var g=guns[i]; var r=Shop(i);
+      Button(r,"",i==gun?on:dark);
       var icon=Resources.Load<Texture2D>("Icons/"+g.icon);
       if(icon) GUI.DrawTexture(r,icon,ScaleMode.ScaleToFit);
-      GUI.Label(r, g.owned?g.name:$"{g.name}\n{g.price}");
+      GUI.Label(r,g.owned?g.name:$"{g.name}\n{g.price}");
     }
-    GUI.Box(FireRect,"FOGO");
-    if(hp<=0 && GUI.Button(new Rect(Screen.width*.3f,Screen.height*.4f,Screen.width*.4f,Screen.height*.2f),$"Você caiu na onda {wave}. Jogar de novo")) {
-      UnityEngine.SceneManagement.SceneManager.LoadScene(0);
-    }
+    Button(Pause,"II",dark);
+    Button(Stick,"",new Color(1,1,1,.1f),64);
+    Button(new Rect(76+move.x*36,274-move.y*36,56,56),"ANDAR",new Color(1,1,1,.3f),28);
+    Button(Run,"CORRER",running?on:dark,34);
+    Button(Fire,"ATIRAR\n+ MIRAR",new Color(.75f,.15f,.1f,.85f),56);
+    Button(Reload,reloadEnd>0?"...":"RECARGA",dark,34);
+    Button(new Rect(W-116,148,92,44),$"{guns[gun].ammo} / ∞",dark);
+    GUI.Label(new Rect(W/2-20,Screen.height/S/2-20,40,40),"+");
+    var mid=new Rect(W/2-160,150,320,70);
+    if(paused && GUI.Button(mid,"Continuar")) { paused=false; Time.timeScale=1; }
+    if(hp<=0 && GUI.Button(mid,$"Você caiu na onda {wave}. Jogar de novo")) UnityEngine.SceneManagement.SceneManager.LoadScene(0);
   }
 }
