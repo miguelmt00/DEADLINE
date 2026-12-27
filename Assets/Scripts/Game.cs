@@ -52,6 +52,7 @@ public class Game : MonoBehaviour {
     Map();
     player=Actor(Vector3.up, new Color(.2f,.35f,.7f));
     cam=new GameObject("Cam").AddComponent<Camera>();
+    cam.gameObject.AddComponent<AudioListener>();
     cam.clearFlags=CameraClearFlags.SolidColor; cam.backgroundColor=RenderSettings.fogColor;
     tracer=gameObject.AddComponent<LineRenderer>();
     tracer.material=new Material(baseMat){color=Color.yellow}; tracer.widthMultiplier=.05f; tracer.enabled=false;
@@ -173,8 +174,7 @@ public class Game : MonoBehaviour {
       item.go.transform.Rotate(0,45*Time.deltaTime,0);
       if(Vector3.Distance(player.transform.position,item.go.transform.position)<1.8f) {
         var w=guns[gun]; int n=Mathf.Min(item.amount,w.mag*5-w.reserve);
-        if(n>0) { w.reserve+=n; Say("Munição coletada: +"+n); Play(reloadClip,.5f); }
-        Destroy(item.go); ammoPickups.RemoveAt(i);
+        if(n>0) { w.reserve+=n; Say("Munição coletada: +"+n); Play(reloadClip,.5f); Destroy(item.go); ammoPickups.RemoveAt(i); }
       }
     }
   }
