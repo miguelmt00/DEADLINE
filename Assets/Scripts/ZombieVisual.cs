@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using System.Collections.Generic;
 
 // Visual procedural humanoid used by the runtime zombie spawner.
 public class ZombieVisual : MonoBehaviour {
