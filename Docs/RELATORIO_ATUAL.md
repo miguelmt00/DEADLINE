@@ -144,3 +144,19 @@ A atualização só estará validada quando o Actions terminar com sucesso para 
 6. Otimizar por perfil gráfico e medir desempenho em Android.
 
 **Resumo:** a branch recebe agora uma base gráfica URP e validação mais rigorosa. O mapa e personagens continuam sendo protótipos procedurais; a próxima evolução deve concentrar-se em assets reais, arquitetura, materiais e testes visuais no dispositivo.
+
+
+## 9. Diagnóstico da primeira build URP
+
+A primeira build após a integração URP passou na validação de arquivos, Secrets e cache, mas permaneceu por mais de 15 minutos na etapa `Build Unity Android`, sem concluir e sem disponibilizar logs parciais.
+
+Para a nova tentativa:
+- Reduzir HDR e cópia de textura opaca no URP.
+- Manter Depth Texture habilitada para efeitos de câmera.
+- Habilitar SRP Batcher e Dynamic Batching.
+- Fixar MSAA em 2x e escala de renderização em 0,9.
+- Adicionar mensagens de diagnóstico antes/depois de cada fase do BuildScript.
+- Permitir que uma nova execução substitua uma execução travada da mesma branch.
+- Reduzir timeout global do job para 30 minutos.
+
+Essa mudança é uma tentativa de otimização e diagnóstico. A aprovação depende da nova execução publicar o APK.
