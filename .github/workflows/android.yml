@@ -32,9 +32,19 @@ jobs:
 
     steps:
       - name: Baixar repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           lfs: true
+
+      - name: Liberar espaço do runner para o build Android
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          # O SDK Android do runner é preservado; o GameCI usa a toolchain da imagem Unity.
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
 
       - name: Validar estrutura do projeto Unity
         shell: bash
@@ -84,7 +94,7 @@ jobs:
           unityVersion: 2022.3.45f1
           targetPlatform: Android
           buildMethod: BuildScript.Android
-          customParameters: -customBuildPath build/Android/DEADLINE.apk
+          customParameters: -customBuildPath build/Android/Android.apk
           androidExportType: androidPackage
           allowDirtyBuild: true
 
@@ -92,6 +102,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DEADLINE-Android-APK
-          path: build/Android/DEADLINE.apk
+          path: build/Android/Android.apk
           if-no-files-found: error
           retention-days: 14

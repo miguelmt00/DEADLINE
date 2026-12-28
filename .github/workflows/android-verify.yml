@@ -1,0 +1,124 @@
+name: DEADLINE - Verificacao continua Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - main
+      - fix/android-ci-hardening
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deadline-android-verify-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-build:
+    name: Validar projeto e gerar APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Liberar espaco
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+
+      - name: Validar arquivos obrigatorios
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in ProjectSettings/ProjectVersion.txt Packages/manifest.json Assets/Editor/BuildScript.cs; do
+            if [[ ! -f "$file" ]]; then
+              echo "::error::Arquivo obrigatorio ausente: $file"
+              exit 1
+            fi
+          done
+          echo "Arquivos principais encontrados."
+          cat ProjectSettings/ProjectVersion.txt
+          python3 -m json.tool Packages/manifest.json >/dev/null
+          echo "manifest.json e um JSON valido."
+
+      - name: Validar Secrets Unity
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=()
+          [[ -n "$UNITY_LICENSE" ]] || missing+=("UNITY_LICENSE")
+          [[ -n "$UNITY_EMAIL" ]] || missing+=("UNITY_EMAIL")
+          [[ -n "$UNITY_PASSWORD" ]] || missing+=("UNITY_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Secrets ausentes: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: deadline-unity-2022.3.45f1-android-${{ hashFiles('Assets/**', 'Packages/manifest.json', 'ProjectSettings/**') }}
+          restore-keys: |
+            deadline-unity-2022.3.45f1-android-
+
+      - name: Build Unity Android
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: 2022.3.45f1
+          targetPlatform: Android
+          buildMethod: BuildScript.Android
+          androidExportType: androidPackage
+          allowDirtyBuild: true
+
+      - name: Localizar e validar APK
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -d build ]]; then
+            echo "::error::A Unity nao criou a pasta build/."
+            exit 1
+          fi
+          # O game-ci executa a Unity em container e pode deixar os arquivos como root.
+          sudo chown -R "$(id -u):$(id -g)" build
+          mkdir -p build/verified
+          mapfile -t apks < <(find build -type f -iname '*.apk' ! -path 'build/verified/*' -print)
+          if (( ${#apks[@]} == 0 )); then
+            echo "::error::A compilacao terminou, mas nenhum APK foi encontrado em build/."
+            find build -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+          printf 'APKs encontrados:\\n'
+          printf '%s\\n' "${apks[@]}"
+          cp "${apks[0]}" build/verified/DEADLINE-Android.apk
+          test -s build/verified/DEADLINE-Android.apk
+          echo "path=build/verified/DEADLINE-Android.apk" >> "$GITHUB_OUTPUT"
+          ls -lh build/verified/DEADLINE-Android.apk
+
+      - name: Publicar APK validado
+        uses: actions/upload-artifact@v4
+        with:
+          name: DEADLINE-Android-Verified
+          path: build/verified/DEADLINE-Android.apk
+          if-no-files-found: error
+          retention-days: 14
